@@ -19,4 +19,9 @@ export interface TriggerOptions {
 export interface WebHapticsOptions {
   debug?: boolean;
   showSwitch?: boolean;
+  /**
+   * iOS: make `trigger()` in a tap's click handler play the native haptic, by
+   * putting an invisible label under each touch. Default `true`.
+   */
+  autoTap?: boolean;
 }

@@ -12,8 +12,10 @@ const examples = {
   vanilla: `import { WebHaptics, defaultPatterns } from "web-haptics";
 
 const haptics = new WebHaptics();
-haptics.trigger(); // medium impact
-haptics.trigger(defaultPatterns.success);`,
+
+document.querySelector("button")?.addEventListener("click", () => {
+  haptics.trigger(defaultPatterns.success);
+});`,
   react: `import { useWebHaptics } from "web-haptics/react";
 
 const { trigger } = useWebHaptics();

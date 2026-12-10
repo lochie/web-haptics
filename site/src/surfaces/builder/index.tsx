@@ -286,7 +286,14 @@ export const HapticBuilder = () => {
   // Click empty timeline to add
   const handleTimelineClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.target !== e.currentTarget) return;
+      // Empty timeline only: the target is the timeline itself, or the
+      // web-haptics tap label (iOS) placed directly inside it.
+      const target = e.target as HTMLElement;
+      const onTimeline =
+        target === e.currentTarget ||
+        (target.dataset.webHaptics === "auto" &&
+          target.parentElement === e.currentTarget);
+      if (!onTimeline) return;
       const rect = timelineRef.current?.getBoundingClientRect();
       if (!rect) return;
       const position = ((e.clientX - rect.left) / rect.width) * 1000;

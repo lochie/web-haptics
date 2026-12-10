@@ -21,9 +21,12 @@ export const CodeBlock = ({
         className={styles.copy}
         onClick={() => {
           if (code) {
-            setIsCopied(true);
-            navigator.clipboard.writeText(code.toString());
+            // Synchronously, before anything that can throw: on iOS the
+            // haptic only plays if trigger() runs during the tap's click.
             trigger();
+            setIsCopied(true);
+            // Undefined on non-secure origins (e.g. a LAN IP over http).
+            navigator.clipboard?.writeText(code.toString()).catch(() => {});
             setTimeout(() => {
               setIsCopied(false);
             }, 2000);

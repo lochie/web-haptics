@@ -1,3 +1,14 @@
+import {
+  addButtonOverlay,
+  HAPTIC_SWITCH_ID,
+  isLabelTap,
+  releaseSwitch,
+  retainSwitch,
+  warnIfInteractive,
+} from "./label";
+import { claimAutoTap, disableAutoTap, enableAutoTap } from "./auto";
+import { createDragHaptics } from "./drag";
+import type { DragHaptics, DragOptions } from "./drag";
 import { defaultPatterns } from "./patterns";
 import type {
   HapticInput,
@@ -145,12 +156,23 @@ export class WebHaptics {
   private audioFilter: BiquadFilterNode | null = null;
   private audioGain: GainNode | null = null;
   private audioBuffer: AudioBuffer | null = null;
+  private detachers = new Set<() => void>();
+  private switchRetained = false;
+  private autoTap = false;
 
   constructor(options?: WebHapticsOptions) {
     this.instanceId = ++instanceCounter;
     this.debug = options?.debug ?? false;
     this.showSwitch = options?.showSwitch ?? false;
+    this.switchRetained = retainSwitch();
+    if (this.switchRetained && options?.autoTap !== false) {
+      enableAutoTap();
+      this.autoTap = true;
+    }
   }
+
+  /** `for` value for labels that should tick on tap (iOS). See {@link attach}. */
+  static readonly switchId = HAPTIC_SWITCH_ID;
 
   static readonly isSupported: boolean =
     typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
@@ -190,6 +212,13 @@ export class WebHaptics {
       navigator.vibrate(toVibratePattern(vibrations, defaultIntensity));
     }
 
+    // A real tap on a haptic label already played the native tick (iOS):
+    // skip the script-click fallback (it would tick again on older iOS), but
+    // still run the pattern for debug audio.
+    const nativeTap = isLabelTap();
+    if (nativeTap) claimAutoTap();
+    if (nativeTap && !this.debug) return;
+
     if (!WebHaptics.isSupported || this.debug) {
       this.ensureDOM();
       if (!this.hapticLabel) return;
@@ -206,7 +235,7 @@ export class WebHaptics {
       // Fire first click synchronously to stay within user gesture context
       // (only when the first vibration has no delay)
       if (firstClickFired) {
-        this.hapticLabel.click();
+        if (!nativeTap) this.hapticLabel.click();
         if (this.debug && this.audioCtx) {
           const firstIntensity = Math.max(
             0,
@@ -216,7 +245,12 @@ export class WebHaptics {
         }
       }
 
-      await this.runPattern(vibrations, defaultIntensity, firstClickFired);
+      await this.runPattern(
+        vibrations,
+        defaultIntensity,
+        firstClickFired,
+        nativeTap,
+      );
     }
   }
 
@@ -227,7 +261,108 @@ export class WebHaptics {
     }
   }
 
+  /**
+   * Haptic on every tap of `el`.
+   *
+   * iOS: `el` is linked to a hidden `<input switch>` through a `<label>`, so a
+   * real tap plays the native switch haptic (one tick per tap; patterns and
+   * intensity don't apply). Elsewhere `trigger(input)` runs on click
+   * (`navigator.vibrate` on Android).
+   *
+   * - `<label>`: linked in place.
+   * - `<button>`: an invisible label is placed inside it (the button is made
+   *   `position: relative` if it was static). Its click handlers still run,
+   *   and submit/reset buttons still submit/reset their form.
+   * - Anything else: wrapped in a `<label style="display:contents">`. Don't
+   *   do this to nodes a framework renders (React/Vue would lose track of the
+   *   moved node); use the framework helpers instead.
+   *
+   * Links and form controls can't be made to tick. Taps on interactive
+   * content *inside* a wrapped element don't tick either.
+   *
+   * @returns a function that undoes the attach.
+   */
+  attach(
+    el: HTMLElement,
+    input?: HapticInput,
+    options?: TriggerOptions,
+  ): () => void {
+    let label: HTMLLabelElement;
+    let undo: () => void;
+
+    if (el instanceof HTMLLabelElement) {
+      warnIfInteractive(el);
+      label = el;
+      const previousFor = label.getAttribute("for");
+      label.htmlFor = HAPTIC_SWITCH_ID;
+      undo = () =>
+        previousFor === null
+          ? label.removeAttribute("for")
+          : (label.htmlFor = previousFor);
+    } else if (el instanceof HTMLButtonElement) {
+      const overlay = addButtonOverlay(el);
+      label = overlay.label;
+      undo = overlay.remove;
+    } else {
+      warnIfInteractive(el);
+      label = document.createElement("label");
+      label.htmlFor = HAPTIC_SWITCH_ID;
+      label.style.display = "contents";
+      el.parentNode?.insertBefore(label, el);
+      label.appendChild(el);
+      undo = () => {
+        label.parentNode?.insertBefore(el, label);
+        label.remove();
+      };
+    }
+    label.style.setProperty("-webkit-tap-highlight-color", "transparent");
+
+    const onClick = (event: MouseEvent) => {
+      if (event.isTrusted) this.trigger(input, options);
+    };
+    label.addEventListener("click", onClick);
+
+    const detach = () => {
+      if (!this.detachers.delete(detach)) return;
+      label.removeEventListener("click", onClick);
+      undo();
+    };
+    this.detachers.add(detach);
+    return detach;
+  }
+
+  /**
+   * Ticks while the pointer is dragged horizontally across `el`: every
+   * `options.step` px, and/or whenever you call `tick()`. This is the only
+   * haptic macOS Safari plays (Force Touch trackpads); it also works on iOS
+   * after the touch is held ~200 ms. Android: a short vibration per tick.
+   *
+   * An invisible `<input switch>` is added inside `el` (made
+   * `position: relative; isolation: isolate`). It takes the pointer events,
+   * which still bubble to `el`, and on iOS it stops the drag scrolling the page.
+   */
+  attachDrag(el: HTMLElement, options: DragOptions = {}): DragHaptics {
+    const drag = createDragHaptics(el, options, () => {
+      if (WebHaptics.isSupported) navigator.vibrate(8);
+      if (this.debug) this.ensureAudio().then(() => this.playClick(0.6));
+    });
+    const detach = () => {
+      if (this.detachers.delete(detach)) drag.destroy();
+    };
+    this.detachers.add(detach);
+    return { tick: drag.tick, destroy: detach };
+  }
+
   destroy(): void {
+    Array.from(this.detachers).forEach((detach) => detach());
+    if (this.switchRetained) {
+      releaseSwitch();
+      this.switchRetained = false;
+    }
+    if (this.autoTap) {
+      disableAutoTap();
+      this.autoTap = false;
+    }
     this.stopPattern();
     if (this.hapticLabel) {
       this.hapticLabel.remove();
@@ -276,6 +411,7 @@ export class WebHaptics {
     vibrations: Vibration[],
     defaultIntensity: number,
     firstClickFired: boolean,
+    nativeTap = false,
   ): Promise<void> {
     return new Promise((resolve) => {
       this.patternResolve = resolve;
@@ -328,14 +464,14 @@ export class WebHaptics {
           if (lastToggleTime === -1) {
             lastToggleTime = time;
             if (!firstClickFired) {
-              this.hapticLabel?.click();
+              if (!nativeTap) this.hapticLabel?.click();
               if (this.debug && this.audioCtx) {
                 this.playClick(phase.intensity);
               }
               firstClickFired = true;
             }
           } else if (time - lastToggleTime >= toggleInterval) {
-            this.hapticLabel?.click();
+            if (!nativeTap) this.hapticLabel?.click();
             if (this.debug && this.audioCtx) {
               this.playClick(phase.intensity);
             }
