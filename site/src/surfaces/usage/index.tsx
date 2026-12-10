@@ -91,6 +91,7 @@ export const Usage = () => {
       </div>
 
       <CodeBlock
+        morph
         code={frameworks[frameworkIndex % frameworks.length].example}
       />
     </div>

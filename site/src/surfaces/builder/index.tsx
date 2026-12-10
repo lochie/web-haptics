@@ -708,7 +708,7 @@ export const HapticBuilder = () => {
       </div>
 
       {/* Code output */}
-      <CodeBlock code={code} />
+      <CodeBlock code={code} morph />
     </div>
   );
 };
