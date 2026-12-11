@@ -92,7 +92,7 @@ function common(a: string[], b: string[]): [number, number][] {
 function pieces(tokens: Token[]): Token[] {
   const out: Token[] = [];
   for (const { string, kind } of tokens) {
-    const last = out.at(-1);
+    const last = out[out.length - 1];
     const space = /^[^\S\n]$/.test(string);
     if (
       last &&
