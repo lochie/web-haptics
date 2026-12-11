@@ -170,7 +170,7 @@ export const Docs = () => {
           <div className={styles.type}>
             <div className={styles.typeName}>WebHapticsOptions</div>
             <div className={styles.typeBody}>
-              {`{ debug?: boolean, showSwitch?: boolean, autoTap?: boolean }`}
+              {`{ debug?: boolean, showSwitch?: boolean, autoTap?: boolean, iosPatterns?: boolean }`}
             </div>
           </div>
         </div>

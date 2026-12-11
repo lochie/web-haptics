@@ -8,6 +8,13 @@ import {
 } from "./label";
 import { claimAutoTap, disableAutoTap, enableAutoTap } from "./auto";
 import { createDragHaptics } from "./drag";
+import {
+  disablePatterns,
+  enablePatterns,
+  notePatternForTap,
+  setAttachedPattern,
+  suppressLabelTick,
+} from "./fanout";
 import type { DragHaptics, DragOptions } from "./drag";
 import { defaultPatterns } from "./patterns";
 import type {
@@ -159,6 +166,7 @@ export class WebHaptics {
   private detachers = new Set<() => void>();
   private switchRetained = false;
   private autoTap = false;
+  private iosPatterns = false;
 
   constructor(options?: WebHapticsOptions) {
     this.instanceId = ++instanceCounter;
@@ -169,6 +177,7 @@ export class WebHaptics {
       enableAutoTap();
       this.autoTap = true;
     }
+    if (options?.iosPatterns) this.setIosPatterns(true);
   }
 
   /** `for` value for labels that should tick on tap (iOS). See {@link attach}. */
@@ -210,6 +219,14 @@ export class WebHaptics {
 
     if (WebHaptics.isSupported) {
       navigator.vibrate(toVibratePattern(vibrations, defaultIntensity));
+    }
+
+    // iOS patterns (opt-in): this tap may already have played the pattern,
+    // through switches flipped by the tap's mousemove. Then the label mustn't
+    // add a tick of its own.
+    if (this.iosPatterns && notePatternForTap(vibrations)) {
+      suppressLabelTick();
+      if (!this.debug) return;
     }
 
     // A real tap on a haptic label already played the native tick (iOS):
@@ -321,10 +338,16 @@ export class WebHaptics {
       if (event.isTrusted) this.trigger(input, options);
     };
     label.addEventListener("click", onClick);
+    const normalized =
+      this.iosPatterns && input !== undefined ? normalizeInput(input) : null;
+    const forget = normalized
+      ? setAttachedPattern(el, normalized.vibrations)
+      : () => {};
 
     const detach = () => {
       if (!this.detachers.delete(detach)) return;
       label.removeEventListener("click", onClick);
+      forget();
       undo();
     };
     this.detachers.add(detach);
@@ -363,6 +386,10 @@ export class WebHaptics {
       disableAutoTap();
       this.autoTap = false;
     }
+    if (this.iosPatterns) {
+      disablePatterns();
+      this.iosPatterns = false;
+    }
     this.stopPattern();
     if (this.hapticLabel) {
       this.hapticLabel.remove();
@@ -387,6 +414,14 @@ export class WebHaptics {
       this.audioGain = null;
       this.audioBuffer = null;
     }
+  }
+
+  /** Turn experimental iOS multi-tick patterns on or off (see `iosPatterns`). */
+  setIosPatterns(on: boolean): void {
+    if (!this.switchRetained || on === this.iosPatterns) return;
+    this.iosPatterns = on;
+    if (on) enablePatterns();
+    else disablePatterns();
   }
 
   setShowSwitch(show: boolean): void {

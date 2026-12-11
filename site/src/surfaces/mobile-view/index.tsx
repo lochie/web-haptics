@@ -14,6 +14,12 @@ import { useHaptics } from "../../hooks/useHaptics";
 import { Footer } from "../../components/footer";
 import { HapticBuilder } from "../builder";
 
+// The experimental iOS patterns need WebKit's switch and touch input.
+const canPlayPatterns =
+  typeof window !== "undefined" &&
+  "ontouchstart" in window &&
+  "switch" in HTMLInputElement.prototype;
+
 export default function MobileView({
   disabled,
   setShaking,
@@ -21,7 +27,7 @@ export default function MobileView({
   disabled?: boolean;
   setShaking?: (shaking: boolean) => void;
 }) {
-  const { debug, setDebug } = useApp();
+  const { debug, setDebug, iosPatterns, setIosPatterns } = useApp();
   const { trigger } = useHaptics();
 
   const views = ["play", "install", "build"] as const;
@@ -36,6 +42,20 @@ export default function MobileView({
   return (
     <div className={styles.page} data-disabled={!!disabled}>
       <div className={styles.debug}>
+        {canPlayPatterns && (
+          <button
+            className={styles.patterns}
+            data-active={iosPatterns}
+            aria-pressed={iosPatterns}
+            title="Experimental: multi-tick patterns on iOS"
+            onClick={() => {
+              trigger();
+              setIosPatterns(!iosPatterns);
+            }}
+          >
+            Patterns
+          </button>
+        )}
         <button
           onClick={() => {
             trigger();

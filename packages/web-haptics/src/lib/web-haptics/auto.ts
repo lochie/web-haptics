@@ -31,7 +31,7 @@ const VOID =
 // Put the label in the nearest control, not the deepest element touched:
 // components often own their inner DOM (e.g. text animated per-letter) and
 // break, or drop the label, when a foreign child appears in it.
-const CONTROL =
+export const CONTROL =
   'button, [role="button"], [role="tab"], [role="menuitem"], [role="option"], ' +
   '[role="switch"], [role="checkbox"], [role="radio"], [role="link"], [tabindex]:not([tabindex="-1"])';
 const SIZE = 64; // a little more than iOS's tap slop either side of the finger

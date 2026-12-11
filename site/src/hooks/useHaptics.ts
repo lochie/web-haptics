@@ -6,8 +6,8 @@ import { shakeFavicon } from "../utils/faviconShake";
 
 // abstraction so we can do some extra stuff
 export const useHaptics = () => {
-  const { debug } = useApp();
-  const { trigger, attachDrag } = useWebHaptics({ debug });
+  const { debug, iosPatterns } = useApp();
+  const { trigger, attachDrag } = useWebHaptics({ debug, iosPatterns });
 
   const triggerWithShake = useCallback(
     (input?: HapticInput, options?: TriggerOptions) => {

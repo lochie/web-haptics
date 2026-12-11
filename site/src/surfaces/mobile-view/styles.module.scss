@@ -34,6 +34,21 @@
   position: fixed;
   top: 1rem;
   right: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  .patterns {
+    font: inherit;
+    font-size: 0.8125rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 999px;
+    border: 1.5px solid currentColor;
+
+    &[data-active="true"] {
+      opacity: 1;
+    }
+  }
 
   button {
     background: none;

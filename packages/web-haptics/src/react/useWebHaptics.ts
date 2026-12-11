@@ -26,6 +26,10 @@ export function useWebHaptics(options?: WebHapticsOptions) {
   }, [options?.debug]);
 
   useEffect(() => {
+    instanceRef.current?.setIosPatterns(options?.iosPatterns ?? false);
+  }, [options?.iosPatterns]);
+
+  useEffect(() => {
     instanceRef.current?.setShowSwitch(options?.showSwitch ?? false);
   }, [options?.showSwitch]);
 
