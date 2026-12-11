@@ -15,19 +15,20 @@
  * - Only horizontal movement counts.
  * - iOS starts tracking after the touch is held ~200 ms on the switch
  *   (`switchHeldDelay`, not skippable); a quick swipe instead toggles it on
- *   release (one tick). Tracking starts wherever the finger is at 200 ms, so
- *   the switch follows the finger until then (see `HOLD_MS`).
+ *   release (one tick). Tracking then starts from where the touch *began*
+ *   (a snapshot), and each switch keeps its *first* touch for good (the hold
+ *   timer is created once), so a fresh switch is used for every touch.
  * - At most one tick per move event, and only on a move (never while still).
  * - The element stops scrolling the page on iOS (the switch claims the touch).
  */
 
 /**
- * iOS starts tracking 200 ms into a touch, at the finger's position then. Until
- * slightly after that, keep the switch under the finger on its current side and
- * don't flip: otherwise a fast swipe has left the switch, or tracking starts on
- * the far side and WebKit wants the first flip past the end of the switch
- * (`changeOffset` in `updateIsSwitchVisuallyOnFromAbsoluteLocation`).
- * From a physical-device report on iOS 27.2.1 (PR #43).
+ * iOS starts tracking 200 ms into a touch (`switchHeldDelay` in
+ * `CheckboxSwitch::handleTouchEvent`). Until slightly after that, keep the
+ * switch under the finger on its current side and don't flip. Otherwise a fast
+ * swipe can cross the midpoint on the first tracked move: WebKit flips (and
+ * ticks) without us knowing, and our `on` falls out of step with it.
+ * Suggested from a physical-device test on iOS 27.2.1 (PR #43).
  */
 const HOLD_MS = 205;
 
@@ -63,27 +64,36 @@ export function createDragHaptics(
     zIndex: "2147483647",
   });
 
-  const sw = document.createElement("input");
-  sw.type = "checkbox";
-  sw.setAttribute("switch", "");
-  sw.tabIndex = -1;
-  // Size with width/height, never transform: scaled switches don't track on
-  // WebKit before mid-2026. Nearly (not fully) transparent, as tested.
-  Object.assign(sw.style, {
-    position: "absolute",
-    top: "0",
-    left: "0",
-    width: "100%",
-    height: "100%",
-    margin: "0",
-    opacity: "0.01",
-    pointerEvents: "auto",
-    cursor: "inherit",
-    // A slight vertical drift would otherwise cancel the touch (touchcancel)
-    // before the 200 ms hold starts tracking.
-    touchAction: "none",
-  });
-  sw.style.setProperty("-webkit-tap-highlight-color", "transparent");
+  // The switch's own click/change/input are ours: keep them out of the app.
+  const swallow = (event: Event) => event.stopPropagation();
+  const makeSwitch = () => {
+    const sw = document.createElement("input");
+    sw.type = "checkbox";
+    sw.setAttribute("switch", "");
+    sw.tabIndex = -1;
+    // Size with width/height, never transform: scaled switches don't track on
+    // WebKit before mid-2026. Nearly (not fully) transparent, as tested.
+    Object.assign(sw.style, {
+      position: "absolute",
+      top: "0",
+      left: "0",
+      width: "100%",
+      height: "100%",
+      margin: "0",
+      opacity: "0.01",
+      pointerEvents: "auto",
+      cursor: "inherit",
+      // Suggested in PR #43 against a touchcancel from vertical drift during
+      // the 200 ms hold. Likely redundant (the switch's touchstart is already
+      // default-handled, so the page shouldn't scroll) but harmless.
+      touchAction: "none",
+    });
+    sw.style.setProperty("-webkit-tap-highlight-color", "transparent");
+    for (const type of ["click", "change", "input"])
+      sw.addEventListener(type, swallow);
+    return sw;
+  };
+  let sw = makeSwitch();
   clip.appendChild(sw);
 
   const computed = getComputedStyle(el);
@@ -142,11 +152,24 @@ export function createDragHaptics(
   const end = () => {
     if (!dragging) return;
     dragging = false;
+    if (touchStartedAt !== null) {
+      // WebKit's hold timer keeps the first touch a switch ever saw, and
+      // starts tracking from that point on every later touch. Swap in a fresh
+      // switch (same state) so the next touch is its first. Next turn: this
+      // runs before WebKit's own touchend handling, which plays a quick
+      // swipe's release tick on the old switch.
+      const old = sw;
+      setTimeout(() => {
+        if (dragging || !old.isConnected) return;
+        const next = makeSwitch();
+        next.checked = old.checked;
+        old.replaceWith(next);
+        sw = next;
+      });
+    }
     // Cover the whole element again for the next touch.
     sw.style.left = "0";
   };
-  // The switch's own click/change/input are ours: keep them out of the app.
-  const swallow = (event: Event) => event.stopPropagation();
 
   const opts = { passive: true } as const;
   el.addEventListener("touchstart", start, opts);
@@ -158,9 +181,6 @@ export function createDragHaptics(
   // ourselves (via `dragging`) instead of checking it.
   window.addEventListener("mousemove", move, opts);
   window.addEventListener("mouseup", end, opts);
-  for (const type of ["click", "change", "input"])
-    sw.addEventListener(type, swallow);
-
   return {
     tick,
     destroy() {
