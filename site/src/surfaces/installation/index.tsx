@@ -37,6 +37,8 @@ export const InstallCommands = () => {
 
       <div className={styles.cmd}>
         <CodeBlock
+          lang="bash"
+          morph
           code={pkgCmds[Object.keys(pkgCmds)[cmdIndex] as keyof typeof pkgCmds]}
           prefix={
             <span

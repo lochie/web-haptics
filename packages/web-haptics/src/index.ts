@@ -10,3 +10,4 @@ export type {
   TriggerOptions,
   WebHapticsOptions,
 } from "./lib/web-haptics/types";
+export type { DragHaptics, DragOptions } from "./lib/web-haptics/drag";

@@ -2,39 +2,21 @@ import styles from "./styles.module.scss";
 
 import { defaultPatterns } from "web-haptics";
 import { useRef } from "react";
+import { Slider } from "./slider";
 import { useParticles, type EmojiOption } from "../../components/particles";
 import { useHaptics } from "../../hooks/useHaptics";
 
 // add emoji sets with [emoji, weight, canFlip?] tuples
 type EmojiEntry = [emoji: string, weight: number, canFlip?: boolean];
 
-const demoPresets = ["success", "nudge", "error", "buzz"] as const;
+const demoPresets = ["nudge", "buzz"] as const;
 
 const emojis = {
-  success: [
-    ["✅", 3],
-    ["🎉", 2, true],
-    ["🤝", 1],
-    ["💚", 2],
-    ["👍", 3, true],
-  ] as EmojiEntry[],
-  warning: [
-    ["⚠️", 3],
-    ["😬", 2],
-    ["👀", 2],
-    ["🫣", 1],
-  ] as EmojiEntry[],
   nudge: [
     ["🫨", 2, true],
     ["🙉", 3],
     ["👉", 2, true],
     ["😳", 1],
-  ] as EmojiEntry[],
-  error: [
-    ["⛔️", 3],
-    ["🚨", 1],
-    ["🚫", 3],
-    ["🙅‍♀️", 1, true],
   ] as EmojiEntry[],
   buzz: [
     ["🐝", 12, true],
@@ -91,6 +73,7 @@ export const Demo = ({
 
   return (
     <div className={styles.demo}>
+      <Slider />
       <div className={styles.buttons}>
         {demoPresets.map((name) => (
           <div

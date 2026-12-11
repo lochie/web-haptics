@@ -39,7 +39,13 @@ const methods = [
   {
     signature: "trigger(input?, options?): Promise<void>",
     description:
-      "Trigger haptic feedback. Accepts a preset name, duration in ms, pattern array, or HapticPreset object.",
+      "Trigger haptic feedback. Accepts a preset name, duration in ms, pattern array, or HapticPreset object. On iOS, call it from a tap's click handler: the tap plays one native haptic.",
+  },
+  {
+    signature:
+      "attachDrag(el, { step?, onDetent? }?): { tick(), destroy() }",
+    description:
+      "Tick while the pointer is dragged across an element: every step px, or whenever you call tick(). Works on iOS (after a short hold) and on Mac trackpads.",
   },
   {
     signature: "cancel(): void",
@@ -164,7 +170,7 @@ export const Docs = () => {
           <div className={styles.type}>
             <div className={styles.typeName}>WebHapticsOptions</div>
             <div className={styles.typeBody}>
-              {`{ debug?: boolean, showSwitch?: boolean }`}
+              {`{ debug?: boolean, showSwitch?: boolean, autoTap?: boolean, iosPatterns?: boolean }`}
             </div>
           </div>
         </div>
@@ -175,9 +181,12 @@ export const Docs = () => {
         <CodeBlock
           code={`import { useWebHaptics } from 'web-haptics/react';
 
-const { trigger, cancel, isSupported } = useWebHaptics({
+const { trigger, cancel, attachDrag, isSupported } = useWebHaptics({
   debug: false,
-});`}
+});
+
+// Drag haptics on a slider
+useEffect(() => attachDrag(ref.current, { step: 24 }).destroy, []);`}
         />
       </details>
 
@@ -186,7 +195,10 @@ const { trigger, cancel, isSupported } = useWebHaptics({
         <CodeBlock
           code={`import { useWebHaptics } from 'web-haptics/vue';
 
-const { trigger, cancel, isSupported } = useWebHaptics();`}
+const { trigger, cancel, attachDrag, isSupported } = useWebHaptics();
+
+// Drag haptics on a slider
+onMounted(() => attachDrag(slider.value, { step: 24 }));`}
         />
       </details>
 
@@ -195,8 +207,12 @@ const { trigger, cancel, isSupported } = useWebHaptics();`}
         <CodeBlock
           code={`import { createWebHaptics } from 'web-haptics/svelte';
 
-const { trigger, cancel, destroy, isSupported } = createWebHaptics();
-onDestroy(destroy);`}
+const { trigger, cancel, destroy, dragHaptic, isSupported } =
+  createWebHaptics();
+onDestroy(destroy);
+
+// Drag haptics on a slider
+<div use:dragHaptic={{ step: 24 }}>…</div>`}
         />
       </details>
     </div>
