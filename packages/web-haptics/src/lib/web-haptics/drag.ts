@@ -13,11 +13,23 @@
  *
  * Limits (WebKit):
  * - Only horizontal movement counts.
- * - iOS starts tracking after the touch is held ~200 ms on the switch; a quick
- *   swipe instead toggles it on release (one tick).
+ * - iOS starts tracking after the touch is held ~200 ms on the switch
+ *   (`switchHeldDelay`, not skippable); a quick swipe instead toggles it on
+ *   release (one tick). Tracking starts wherever the finger is at 200 ms, so
+ *   the switch follows the finger until then (see `HOLD_MS`).
  * - At most one tick per move event, and only on a move (never while still).
  * - The element stops scrolling the page on iOS (the switch claims the touch).
  */
+
+/**
+ * iOS starts tracking 200 ms into a touch, at the finger's position then. Until
+ * slightly after that, keep the switch under the finger on its current side and
+ * don't flip: otherwise a fast swipe has left the switch, or tracking starts on
+ * the far side and WebKit wants the first flip past the end of the switch
+ * (`changeOffset` in `updateIsSwitchVisuallyOnFromAbsoluteLocation`).
+ * From a physical-device report on iOS 27.2.1 (PR #43).
+ */
+const HOLD_MS = 205;
 
 export interface DragOptions {
   /** Tick every `step` px of horizontal movement. Omit to only tick via `tick()`. */
@@ -67,6 +79,9 @@ export function createDragHaptics(
     opacity: "0.01",
     pointerEvents: "auto",
     cursor: "inherit",
+    // A slight vertical drift would otherwise cancel the touch (touchcancel)
+    // before the 200 ms hold starts tracking.
+    touchAction: "none",
   });
   sw.style.setProperty("-webkit-tap-highlight-color", "transparent");
   clip.appendChild(sw);
@@ -82,6 +97,9 @@ export function createDragHaptics(
   let x = 0; // last pointer x, relative to el
   let detent: number | null = null;
   let dragging = false;
+  let touchStartedAt: number | null = null; // null for mouse drags: no hold
+  const holding = () =>
+    touchStartedAt !== null && performance.now() - touchStartedAt < HOLD_MS;
 
   const width = () => clip.clientWidth;
   // Pointer at 15% / 85% of the switch: on its "off" / "on" side.
@@ -94,7 +112,7 @@ export function createDragHaptics(
   };
 
   const tick = () => {
-    if (!dragging) return;
+    if (!dragging || holding()) return; // iOS isn't tracking yet
     on = !on;
     place(on); // pointer now on the new side: the next move flips the switch
     onTick();
@@ -103,6 +121,7 @@ export function createDragHaptics(
   const start = (event: MouseEvent | TouchEvent) => {
     if (event.target !== sw) return;
     dragging = true;
+    touchStartedAt = "touches" in event ? performance.now() : null;
     x = pointerX(event);
     on = sw.checked;
     detent = options.step ? Math.round(x / options.step) : null;
@@ -111,6 +130,7 @@ export function createDragHaptics(
   const move = (event: MouseEvent | TouchEvent) => {
     if (!dragging) return;
     x = pointerX(event);
+    if (holding()) place(on); // stay under the finger until tracking starts
     if (!options.step || detent === null) return;
     const d = Math.round(x / options.step);
     if (d !== detent) {
