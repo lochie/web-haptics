@@ -44,7 +44,7 @@ export interface WebHapticsOptions {
   iosPatterns?: boolean;
   /**
    * Experimental, Mac Safari: `trigger()` plays on Force Touch trackpads, any
-   * time, about 100 ms late. Default `false`.
+   * time, about 100 ms late. Default `true`; pass `false` to turn it off.
    *
    * Arms after one click on a quiet spot of the page (that click is re-sent
    * with `click()`). The user must be touching the trackpad to feel it, with

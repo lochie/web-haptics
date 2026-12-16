@@ -181,7 +181,7 @@ export class WebHaptics {
       this.autoTap = true;
     }
     if (options?.iosPatterns) this.setIosPatterns(true);
-    if (options?.trackpad) this.setTrackpad(true);
+    if (options?.trackpad !== false) this.setTrackpad(true);
   }
 
   /** `for` value for labels that should tick on tap (iOS). See {@link attach}. */

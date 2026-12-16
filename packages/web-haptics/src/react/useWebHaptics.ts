@@ -30,7 +30,7 @@ export function useWebHaptics(options?: WebHapticsOptions) {
   }, [options?.iosPatterns]);
 
   useEffect(() => {
-    instanceRef.current?.setTrackpad(options?.trackpad ?? false);
+    instanceRef.current?.setTrackpad(options?.trackpad ?? true);
   }, [options?.trackpad]);
 
   useEffect(() => {

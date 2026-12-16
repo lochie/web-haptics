@@ -4,7 +4,7 @@ import type { HapticInput, TriggerOptions } from "web-haptics";
 import { useApp } from "../context/app";
 import { shakeFavicon } from "../utils/faviconShake";
 
-// Experimental iOS multi-tick patterns and Mac trackpad ticks: add ?patterns
+// Experimental iOS multi-tick patterns: add ?patterns
 // to the URL.
 const experimental =
   typeof location !== "undefined" &&
@@ -16,7 +16,6 @@ export const useHaptics = () => {
   const { trigger, attachDrag, setTapPattern } = useWebHaptics({
     debug,
     iosPatterns: experimental,
-    trackpad: experimental,
   });
 
   const triggerWithShake = useCallback(
