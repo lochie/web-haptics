@@ -33,8 +33,38 @@
     overflow: hidden;
     font-size: 0.8125rem;
     line-height: 1.4;
+    // The mono stack has no contextual alternates; it spares the morph a canvas probe per symbol.
+    font-variant-ligatures: no-contextual;
 
     max-height: 11.75rem;
     overflow-y: scroll;
   }
+}
+
+// Static tokens carry `data-kind`, morphing ones the box's own `torph-kind`.
+// The site's own accents, each pulled a little toward the text colour so the
+// brighter ones (green, orange) still read on white.
+@function accent($name, $amount: 80%) {
+  @return color-mix(in oklab, var(--#{$name}) $amount, var(--color));
+}
+
+$kinds: (
+  comment: var(--color-muted),
+  string: accent(green, 70%),
+  keyword: accent(purple),
+  number: accent(orange, 75%),
+  tag: accent(blue),
+  type: accent(indigo),
+  function: accent(blue),
+  punctuation: rgba(23, 23, 23, 0.4),
+);
+
+@each $kind, $color in $kinds {
+  .container pre :is([data-kind="#{$kind}"], [torph-kind="#{$kind}"]) {
+    color: $color;
+  }
+}
+
+.container pre :is([data-kind="comment"], [torph-kind="comment"]) {
+  font-style: italic;
 }

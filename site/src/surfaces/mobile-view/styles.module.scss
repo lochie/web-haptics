@@ -142,6 +142,7 @@
 .demo {
   display: flex;
   flex-direction: column;
+  gap: 5cqi;
   max-width: 32rem;
   width: 100%;
   margin: 0 auto;
@@ -197,14 +198,8 @@
           opacity 0ms ease;
         }
 
-        &[data-pattern="success"] {
-          --color: var(--green);
-        }
         &[data-pattern="nudge"] {
           --color: var(--blue);
-        }
-        &[data-pattern="error"] {
-          --color: var(--red);
         }
         &[data-pattern="buzz"] {
           --color: var(--orange);

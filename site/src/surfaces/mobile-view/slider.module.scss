@@ -1,0 +1,88 @@
+.slider {
+  --color: var(--purple);
+  container-type: inline-size;
+  position: relative;
+  height: 6.5rem;
+  border-radius: 1.75rem;
+  corner-shape: superellipse(1.25);
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  outline: none;
+
+  &:before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--color);
+    opacity: 0.15;
+    pointer-events: none;
+  }
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-color);
+  }
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--color);
+  opacity: 0.35;
+  transform-origin: left;
+  transform: scaleX(var(--value));
+  transition: transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  pointer-events: none;
+}
+
+.notches {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.9rem;
+  height: 0.75rem;
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  pointer-events: none;
+
+  span {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--color);
+    opacity: 0.35;
+    transition: opacity 120ms ease;
+
+    &[data-filled="true"] {
+      opacity: 0.8;
+    }
+  }
+}
+
+.label,
+.value {
+  position: absolute;
+  top: 42%;
+  transform: translateY(-50%);
+  font-family: var(--font-primary);
+  font-weight: 600;
+  font-size: 1.5rem;
+  color: var(--color);
+  pointer-events: none;
+}
+
+.label {
+  left: 1.5rem;
+}
+
+.value {
+  right: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}

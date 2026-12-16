@@ -3,21 +3,83 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>WebHaptics TypeScript Example</title>
+    <title>WebHaptics: label-tap test</title>
     <style>
-      #app {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        height: 100vh;
-        font-size: 2rem;
+      :root { color-scheme: light dark; font-family: -apple-system, system-ui, sans-serif; }
+      body { margin: 0; padding: 16px; max-width: 520px; margin-inline: auto; }
+      h1 { font-size: 20px; margin: 4px 0 4px; }
+      h2 { font-size: 15px; margin: 22px 0 4px; }
+      p { margin: 4px 0 10px; font-size: 14px; opacity: 0.75; line-height: 1.4; }
+      code { font-size: 12px; }
+      .tap {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 18px 16px; border-radius: 14px; font-size: 17px; font-weight: 500;
+        background: color-mix(in srgb, CanvasText 8%, Canvas); user-select: none;
+        -webkit-user-select: none; cursor: pointer;
       }
+      .tap:active { background: color-mix(in srgb, CanvasText 16%, Canvas); }
+      .count { font: 13px ui-monospace, monospace; opacity: 0.6; }
+      .row { padding: 14px 16px; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, Canvas); }
+      .list { max-height: 260px; overflow: auto; border-radius: 14px; background: color-mix(in srgb, CanvasText 5%, Canvas); }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      .grid .tap { justify-content: center; padding: 22px 0; }
+      button.tap { width: 100%; border: 0; color: inherit; font: inherit; font-size: 17px; font-weight: 500; }
+      .track {
+        height: 64px; border-radius: 14px; background-color: color-mix(in srgb, CanvasText 8%, Canvas);
+        background-image: repeating-linear-gradient(90deg, transparent 0 23px, color-mix(in srgb, CanvasText 18%, Canvas) 23px 24px);
+        user-select: none; -webkit-user-select: none; touch-action: none; margin-bottom: 40px;
+      }
+      .track .count { position: absolute; left: 12px; top: 8px; pointer-events: none; }
+      .thumb { position: absolute; top: 10%; height: 80%; width: 6px; left: 0; border-radius: 3px; background: #f97316; transform: translateX(-50%); pointer-events: none; }
+      #env { font: 12px ui-monospace, monospace; opacity: 0.6; word-break: break-all; }
     </style>
   </head>
   <body>
-    <div id="app">
-      <button id="trigger-btn">Tap me</button>
-    </div>
+    <h1>Label-tap haptics</h1>
+    <p>Each tap on the cards below should give <b>one</b> tick on iPhone (any iOS 18+ Safari). The
+      counters show that the app's own click handler still runs.</p>
+    <div id="env"></div>
+
+    <h2>1. <code>attach(div)</code>: wraps it in a label</h2>
+    <p>The basic case.</p>
+    <div class="tap" id="card" role="button" tabindex="0">Tap me <span class="count">0</span></div>
+
+    <h2>2. Your own <code>&lt;label for&gt;</code></h2>
+    <p>A <code>&lt;label&gt;</code> in the markup, linked with <code>attach(label)</code>, with a pattern for Android.</p>
+    <label id="own-label"><div class="tap" role="button" tabindex="0">Success pattern <span class="count">0</span></div></label>
+
+    <h2>3. Rapid taps</h2>
+    <p>Tap these quickly. Does every tap tick? (The simulator dropped some at ~1 s apart.)</p>
+    <div class="grid" id="grid"></div>
+
+    <h2>4. Scrolling through attached rows</h2>
+    <p>Swipe on the rows: the list should scroll normally, with no tick. Tapping a row ticks.</p>
+    <div class="list" id="list"></div>
+
+    <h2>5. Control: a real <code>&lt;button&gt;</code> attached</h2>
+    <p>Expected: <b>no</b> tick on iOS, because labels ignore taps on buttons (and a console warning).</p>
+    <button class="tap" id="real-button">Real button <span class="count">0</span></button>
+
+    <h2>7. Label <i>inside</i> a real <code>&lt;button&gt;</code></h2>
+    <p>An absolutely positioned <code>&lt;label for&gt;</code> covering the button's inside. Does it tick, and does the button's click still run?</p>
+    <button class="tap" id="inner-label" style="position:relative">Button with inner label <span class="count">0</span><label for="web-haptics-switch" aria-hidden="true" style="position:absolute;inset:0;-webkit-tap-highlight-color:transparent"></label></button>
+
+    <h2>6. Plain <code>trigger()</code> in a click handler (auto)</h2>
+    <p>No <code>attach</code>: the library puts a label under your finger. Expected: 1 tick. The counter shows "auto" when the click went through that label.</p>
+    <div class="tap" id="old" role="button" tabindex="0">trigger() <span class="count">0</span></div>
+
+    <h2>9. Auto-tap controls</h2>
+    <p>A real <code>&lt;button&gt;</code> calling <code>trigger()</code>: 1 tick. A button that does <b>not</b> call it: no tick. A form's submit button calling <code>trigger()</code>: 1 tick, and the form still submits.</p>
+    <button class="tap" id="plain-button">button + trigger() <span class="count">0</span></button>
+    <button class="tap" id="silent-button">button, no trigger() <span class="count">0</span></button>
+    <button class="tap" id="submit-noform" type="submit">submit, no form <span class="count">0</span></button>
+    <form id="form2"><button class="tap" id="button-inform" type="button">type=button in form <span class="count">0</span></button></form>
+    <form id="form"><button class="tap" id="submit-button" type="submit">Submit <span class="count">0</span> · submits: <span id="submits">0</span></button></form>
+
+    <h2>8. Drag detents: <code>attachDrag(track, { step: 24 })</code></h2>
+    <p>Drag across the track: one tick per notch. <b>Mac:</b> drag on a Force Touch trackpad. <b>iPhone:</b> hold for a moment first, then slide.</p>
+    <div id="track" class="track"><div id="thumb" class="thumb"></div><span class="count" id="detents">0 detents</span></div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

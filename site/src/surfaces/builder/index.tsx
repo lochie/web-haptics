@@ -1,4 +1,4 @@
-import { useReducer, useRef, useCallback, useState, useEffect } from "react";
+import { useReducer, useRef, useCallback, useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { defaultPatterns } from "web-haptics";
 import type { HapticPreset, Vibration } from "web-haptics";
@@ -41,7 +41,7 @@ const snap = (v: number) => Math.round(v / 10) * 10;
 
 function getNeighborBounds(
   taps: Tap[],
-  id: string,
+  id: string
 ): { minPos: number; maxEnd: number } {
   const sorted = [...taps].sort((a, b) => a.position - b.position);
   const idx = sorted.findIndex((t) => t.id === id);
@@ -106,7 +106,7 @@ function reducer(state: BuilderState, action: BuilderAction): BuilderState {
   switch (action.type) {
     case "ADD_TAP": {
       const snapped = snap(
-        Math.max(0, Math.min(1000 - DEFAULT_DURATION, action.position)),
+        Math.max(0, Math.min(1000 - DEFAULT_DURATION, action.position))
       );
       if (!canFitTap(state.taps, snapped, DEFAULT_DURATION)) return state;
       const newTap: Tap = {
@@ -132,13 +132,13 @@ function reducer(state: BuilderState, action: BuilderAction): BuilderState {
       const clamped = snap(
         Math.max(
           bounds.minPos,
-          Math.min(bounds.maxEnd - tap.duration, action.position),
-        ),
+          Math.min(bounds.maxEnd - tap.duration, action.position)
+        )
       );
       return {
         ...state,
         taps: state.taps.map((t) =>
-          t.id === action.id ? { ...t, position: clamped } : t,
+          t.id === action.id ? { ...t, position: clamped } : t
         ),
       };
     }
@@ -152,7 +152,7 @@ function reducer(state: BuilderState, action: BuilderAction): BuilderState {
       return {
         ...state,
         taps: state.taps.map((t) =>
-          t.id === action.id ? { ...t, duration: dur } : t,
+          t.id === action.id ? { ...t, duration: dur } : t
         ),
       };
     }
@@ -164,14 +164,14 @@ function reducer(state: BuilderState, action: BuilderAction): BuilderState {
       const newPos = snap(
         Math.max(
           bounds.minPos,
-          Math.min(tap.position + tap.duration - 10, action.position),
-        ),
+          Math.min(tap.position + tap.duration - 10, action.position)
+        )
       );
       const newDur = tap.position + tap.duration - newPos;
       return {
         ...state,
         taps: state.taps.map((t) =>
-          t.id === action.id ? { ...t, position: newPos, duration: newDur } : t,
+          t.id === action.id ? { ...t, position: newPos, duration: newDur } : t
         ),
       };
     }
@@ -189,7 +189,7 @@ function reducer(state: BuilderState, action: BuilderAction): BuilderState {
         taps: state.taps.map((t) =>
           t.id === action.id
             ? { ...t, intensity: Math.max(0, Math.min(1, action.intensity)) }
-            : t,
+            : t
         ),
       };
 
@@ -240,7 +240,9 @@ function generateCode(vibs: Vibration[]): string {
   if (allSame) {
     // All same non-default — use TriggerOptions
     const items = vibs.map((v) => formatVib(v, false));
-    return `trigger([\n  ${items.join(",\n  ")},\n], { intensity: ${intensities[0]} })`;
+    return `trigger([\n  ${items.join(",\n  ")},\n], { intensity: ${
+      intensities[0]
+    } })`;
   }
 
   // Mixed — per-vibration intensity
@@ -252,7 +254,8 @@ function generateCode(vibs: Vibration[]): string {
 
 export const HapticBuilder = () => {
   const [state, dispatch] = useReducer(reducer, initialState);
-  const { trigger } = useHaptics();
+  const { trigger, setTapPattern } = useHaptics();
+  const playRef = useRef<HTMLButtonElement>(null);
   const timelineRef = useRef<HTMLDivElement>(null);
   const { ref: builderRef } = useClickOutside<HTMLDivElement>(() => {
     dispatch({ type: "SELECT_TAP", id: null });
@@ -265,7 +268,7 @@ export const HapticBuilder = () => {
   const [playCount, setPlayCount] = useState(0);
   const timeoutsRef = useRef<number[]>([]);
 
-  const pattern = tapsToPattern(state.taps);
+  const pattern = useMemo(() => tapsToPattern(state.taps), [state.taps]);
   const totalDuration = state.taps.length
     ? Math.max(...state.taps.map((t) => t.position + t.duration))
     : 0;
@@ -286,14 +289,21 @@ export const HapticBuilder = () => {
   // Click empty timeline to add
   const handleTimelineClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.target !== e.currentTarget) return;
+      // Empty timeline only: the target is the timeline itself, or the
+      // web-haptics tap label (iOS) placed directly inside it.
+      const target = e.target as HTMLElement;
+      const onTimeline =
+        target === e.currentTarget ||
+        (target.dataset.webHaptics === "auto" &&
+          target.parentElement === e.currentTarget);
+      if (!onTimeline) return;
       const rect = timelineRef.current?.getBoundingClientRect();
       if (!rect) return;
       const position = ((e.clientX - rect.left) / rect.width) * 1000;
       dispatch({ type: "ADD_TAP", position });
       trigger();
     },
-    [trigger],
+    [trigger]
   );
 
   // Drag circle to move (or drag outside to delete)
@@ -363,7 +373,7 @@ export const HapticBuilder = () => {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [state.taps, trigger],
+    [state.taps, trigger]
   );
 
   // Drag resize handle
@@ -391,7 +401,7 @@ export const HapticBuilder = () => {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [state.taps],
+    [state.taps]
   );
 
   // Drag left resize handle
@@ -416,7 +426,7 @@ export const HapticBuilder = () => {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [],
+    []
   );
 
   // Drag intensity from top/bottom edges
@@ -448,7 +458,7 @@ export const HapticBuilder = () => {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    [],
+    []
   );
 
   // Playback
@@ -461,7 +471,7 @@ export const HapticBuilder = () => {
 
     // Immediately activate taps at position 0 to avoid setTimeout race
     const immediate = new Set(
-      state.taps.filter((t) => t.position === 0).map((t) => t.id),
+      state.taps.filter((t) => t.position === 0).map((t) => t.id)
     );
     setActiveTapIds(immediate);
 
@@ -475,8 +485,8 @@ export const HapticBuilder = () => {
         timeoutsRef.current.push(
           window.setTimeout(
             () => setActiveTapIds((prev) => new Set(prev).add(tap.id)),
-            tap.position,
-          ),
+            tap.position
+          )
         );
       }
       timeoutsRef.current.push(
@@ -486,7 +496,7 @@ export const HapticBuilder = () => {
             next.delete(tap.id);
             return next;
           });
-        }, tap.position + tap.duration),
+        }, tap.position + tap.duration)
       );
     }
 
@@ -495,7 +505,7 @@ export const HapticBuilder = () => {
       window.setTimeout(() => {
         setPlaying(false);
         setActiveTapIds(new Set());
-      }, end),
+      }, end)
     );
   }, [state.taps, trigger]);
 
@@ -520,6 +530,15 @@ export const HapticBuilder = () => {
   useEffect(() => {
     return () => timeoutsRef.current.forEach(clearTimeout);
   }, []);
+
+  // iOS patterns: Play's pattern changes with every edit, so declare it before
+  // the tap rather than letting it be learned from the previous one.
+  useEffect(() => {
+    const el = playRef.current;
+    if (!el) return;
+    setTapPattern(el, pattern.length ? pattern : null);
+    return () => setTapPattern(el, null);
+  }, [pattern, setTapPattern]);
 
   const code = generateCode(pattern);
 
@@ -552,7 +571,11 @@ export const HapticBuilder = () => {
           <div className={styles.controls}>
             <span className={styles.totalDuration}>{totalDuration}ms</span>
 
-            <button onClick={handlePlay} disabled={state.taps.length === 0}>
+            <button
+              ref={playRef}
+              onClick={handlePlay}
+              disabled={state.taps.length === 0}
+            >
               <svg
                 aria-label="Play"
                 width="15"
@@ -701,7 +724,7 @@ export const HapticBuilder = () => {
       </div>
 
       {/* Code output */}
-      <CodeBlock code={code} />
+      <CodeBlock code={code} morph />
     </div>
   );
 };
