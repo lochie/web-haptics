@@ -30,6 +30,10 @@ export function useWebHaptics(options?: WebHapticsOptions) {
   }, [options?.iosPatterns]);
 
   useEffect(() => {
+    instanceRef.current?.setTrackpad(options?.trackpad ?? false);
+  }, [options?.trackpad]);
+
+  useEffect(() => {
     instanceRef.current?.setShowSwitch(options?.showSwitch ?? false);
   }, [options?.showSwitch]);
 
@@ -40,6 +44,13 @@ export function useWebHaptics(options?: WebHapticsOptions) {
   );
 
   const cancel = useCallback(() => instanceRef.current?.cancel(), []);
+
+  /** Experimental (iosPatterns): the pattern taps on `el` will play. */
+  const setTapPattern = useCallback(
+    (el: Element, input: HapticInput | null) =>
+      instanceRef.current?.setTapPattern(el, input),
+    [],
+  );
 
   /**
    * Props for a `<label>` that ticks on every tap (iOS native switch haptic;
@@ -76,5 +87,12 @@ export function useWebHaptics(options?: WebHapticsOptions) {
 
   const isSupported = WebHaptics.isSupported;
 
-  return { trigger, cancel, labelProps, attachDrag, isSupported };
+  return {
+    trigger,
+    cancel,
+    labelProps,
+    attachDrag,
+    setTapPattern,
+    isSupported,
+  };
 }

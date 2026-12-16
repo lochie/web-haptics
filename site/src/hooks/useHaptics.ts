@@ -4,26 +4,32 @@ import type { HapticInput, TriggerOptions } from "web-haptics";
 import { useApp } from "../context/app";
 import { shakeFavicon } from "../utils/faviconShake";
 
-// Experimental iOS multi-tick patterns: add ?patterns to the URL.
-const iosPatterns =
+// Experimental iOS multi-tick patterns and Mac trackpad ticks: add ?patterns
+// to the URL.
+const experimental =
   typeof location !== "undefined" &&
   new URLSearchParams(location.search).has("patterns");
 
 // abstraction so we can do some extra stuff
 export const useHaptics = () => {
   const { debug } = useApp();
-  const { trigger, attachDrag } = useWebHaptics({ debug, iosPatterns });
+  const { trigger, attachDrag, setTapPattern } = useWebHaptics({
+    debug,
+    iosPatterns: experimental,
+    trackpad: experimental,
+  });
 
   const triggerWithShake = useCallback(
     (input?: HapticInput, options?: TriggerOptions) => {
       shakeFavicon();
       return trigger(input, options);
     },
-    [trigger],
+    [trigger]
   );
 
   return {
     trigger: triggerWithShake,
     attachDrag,
+    setTapPattern,
   };
 };

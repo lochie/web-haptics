@@ -1,6 +1,6 @@
 /**
  * Experimental, opt-in (`iosPatterns: true`): multi-tick patterns on iOS
- * Safari, up to 4 ticks per tap at the pattern's own timing.
+ * Safari, up to 5 ticks per tap at the pattern's own timing.
  *
  * How (WebKit, Dec 2026; research/BEYOND-THE-TAP.md on the research branch):
  * - A tap makes one trusted `mousemove` before its click. WebKit hands each
@@ -13,29 +13,33 @@
  *   At touchstart the leaves are lined up under the finger so the move
  *   crosses; leaves the pattern doesn't need are lined up so it doesn't.
  * - A leaf's mousemove listener runs before WebKit flips its switch. Blocking
- *   there until the step's start time spaces the ticks out. **The page is
- *   frozen for the length of the pattern** (240 ms for "error").
+ *   there until the step's start time spaces the ticks out. The tap's click
+ *   (and the label's usual tick) follows the mousemove at once, so blocking in
+ *   the last listener times the click as the pattern's last tick. **The page
+ *   is frozen for the length of the pattern** (240 ms for "error").
  * - Arming: a tap's synthetic `mousedown` on a switch starts tracking. The
  *   switch's iframe is hidden during that mousedown so the mouseup and click
  *   can't reach it (they would stop tracking). That tap's own click is lost,
- *   so it is re-dispatched with `click()` (untrusted: no focus change, and
- *   `isTrusted` is false). The first tap that arms plays nothing; later taps
- *   play as many steps as switches are armed (all 4 after 4 arming taps).
+ *   so it is re-sent with `click()` (untrusted). So only taps on quiet spots
+ *   (no control, link, field or pointer cursor under the finger) arm a switch,
+ *   one per tap. Taps on controls never lose their click: with fewer switches
+ *   armed they play fewer of the pattern's ticks, at least the usual one.
  * - The pattern has to be known at touchstart, before the click handler runs.
- *   It comes from `attach(el, input)`, or else from whatever `trigger()` the
- *   same control's click handler played on its previous tap.
+ *   It comes from `attach(el, input)` / `setTapPattern(el, input)`, or else
+ *   from what the same control's click handler passed to `trigger()` on its
+ *   previous tap.
  *
- * Only taps on controls with a known multi-tick pattern are touched. Steps
- * become single ticks at their start times; intensity and duration have no
- * effect (the switch haptic is fixed).
+ * Steps become single ticks at their start times (long steps tick every
+ * 60 ms); intensity and duration have no effect (the switch haptic is fixed).
  */
 import { CONTROL, switchSupported } from "./auto";
-import { HAPTIC_SWITCH_ID } from "./label";
 import type { Vibration } from "./types";
 
 const DEPTH = 2;
-/** Most ticks one tap can play. */
-export const MAX_TICKS = 2 ** DEPTH;
+/** Most ticks one tap can play: the armed switches, then the click. */
+export const MAX_TICKS = 2 ** DEPTH + 1;
+/** Steps later than this are dropped: the page is frozen until the last. */
+const MAX_SPAN = 500;
 const AX = 160; // where the tap point sits inside a container iframe
 const AY = 40;
 const Z_PARKED = "2147483645";
@@ -66,6 +70,8 @@ interface Tap {
   order: Frame[];
   slots: Map<Frame, number>;
   times: number[];
+  /** The step the click (the label's own tick) plays, if any. */
+  clickStep: number | null;
   next: number;
   t0: number | null;
   armTarget: Frame | null;
@@ -79,8 +85,10 @@ let pending: Tap | null = null;
 /** The control touched by the current tap, for learning its pattern. */
 let tapHost: Element | null = null;
 let tapHostTimer: ReturnType<typeof setTimeout> | undefined;
-/** The current tap played its pattern through the switches. */
-let played = false;
+/** When the current tap's click should come (the pattern's last tick). */
+let clickAt: number | null = null;
+/** True while an arming tap's lost click is being re-sent. */
+let resending = false;
 let armTarget: Frame | null = null;
 let armTapTarget: Element | null = null;
 const patterns = new WeakMap<Element, number[]>();
@@ -109,7 +117,7 @@ export function tickTimes(vibrations: Vibration[]): number[] {
     }
     t += v.duration;
   }
-  return times.slice(0, MAX_TICKS);
+  return times.filter((t) => t <= MAX_SPAN).slice(0, MAX_TICKS);
 }
 
 // ---- the iframe tree ----
@@ -322,9 +330,17 @@ function onMove(f: Frame, e: MouseEvent): void {
     while (performance.now() < until) {
       // Hold the page so this flip (and its haptic) comes at its time.
     }
-    played = true;
   }
-  if (k === tap.order.length - 1) finish(tap, true);
+  if (k === tap.order.length - 1) {
+    // WebKit flips this switch after we return, then sends the tap's
+    // mousedown and click: hold those (in onMouseDown) to the click's step.
+    if (tap.clickStep !== null && tap.clickStep > 0) {
+      // (No timer here: a short timer set during the mousemove makes iOS
+      // hold the click ~400 ms.)
+      clickAt = tap.t0 + tap.times[tap.clickStep]!;
+    }
+    finish(tap, true);
+  }
 }
 
 function onDown(f: Frame, e: MouseEvent): void {
@@ -340,8 +356,24 @@ function onDown(f: Frame, e: MouseEvent): void {
     f.armed = true;
     parkAll();
     // This tap's click was lost with the mousedown: give the app one.
-    if (target?.isConnected) (target as HTMLElement).click?.();
+    if (target?.isConnected) {
+      resending = true;
+      try {
+        (target as HTMLElement).click?.();
+      } finally {
+        resending = false;
+      }
+    }
   }, 0);
+}
+
+function onMouseDown(): void {
+  if (clickAt === null) return;
+  const until = clickAt;
+  clickAt = null;
+  while (performance.now() < until) {
+    // Hold the page so the click (and the label's tick) comes at its step.
+  }
 }
 
 function findPattern(target: Element): number[] | undefined {
@@ -352,9 +384,23 @@ function findPattern(target: Element): number[] | undefined {
   return undefined;
 }
 
+// Taps here can lose their click (to arm a switch) without anyone noticing.
+const NOT_QUIET =
+  CONTROL +
+  ", a[href], input, select, textarea, label, summary, details, iframe, " +
+  'audio, video, embed, object, [contenteditable]:not([contenteditable="false"]), ' +
+  '[onclick], [draggable="true"], [data-web-haptics], [data-haptics="off"]';
+
+/** A spot with nothing to click: no control, link, field or pointer cursor. */
+export function isQuietSpot(target: Element | null): boolean {
+  if (!target?.closest || target.closest(NOT_QUIET)) return false;
+  if (target === document.documentElement) return true;
+  return getComputedStyle(target).cursor !== "pointer";
+}
+
 function onTouchStart(event: TouchEvent): void {
   if (pending) finish(pending, false);
-  played = false;
+  clickAt = null;
   const touch = event.touches[0];
   const target = event.target as Element | null;
   if (event.touches.length !== 1 || !touch || !target?.closest || !root) {
@@ -364,17 +410,28 @@ function onTouchStart(event: TouchEvent): void {
   }
   clearTimeout(tapHostTimer);
   tapHost = target.closest(CONTROL) ?? target;
-  const times = findPattern(target);
+  const found = findPattern(target);
+  const times = found && found.length > 1 ? found : null;
   const unarmed = leaves.find((l) => !l.armed) ?? null;
-  if (!times || times.length < 2) {
+  const arming = !times && unarmed !== null && isQuietSpot(target);
+  // Any other tap, once something is armed: still route its mousemove
+  // through the frames (flipping nothing). If it went to the page instead,
+  // WebKit would forget the chain and the next pattern could reach only 2 of
+  // the 4 switches. (The page doesn't see that tap's mousemove; its click is
+  // unaffected.)
+  const warm = leaves.some((l) => l.armed);
+  if (!times && !arming && !warm) {
     resetChain(root);
     return;
   }
 
   const order = plan(root, []);
   const slots = new Map<Frame, number>();
-  for (const f of order)
-    if (f.armed && slots.size < times.length) slots.set(f, slots.size);
+  if (times) {
+    // Switches play the first steps; the click plays the next one.
+    for (const f of order)
+      if (f.armed && slots.size < times.length - 1) slots.set(f, slots.size);
+  }
   aim(root, touch.clientX, touch.clientY, slots);
   const tap: Tap = {
     host: tapHost,
@@ -383,10 +440,11 @@ function onTouchStart(event: TouchEvent): void {
     y: touch.clientY,
     order,
     slots,
-    times,
+    times: times ?? [],
+    clickStep: times ? slots.size : null,
     next: 0,
     t0: null,
-    armTarget: unarmed,
+    armTarget: arming ? unarmed : null,
     timer: setTimeout(() => finish(tap, false), 1500),
   };
   pending = tap;
@@ -411,40 +469,25 @@ function onTouchEnd(): void {
   tapHostTimer = setTimeout(() => (tapHost = null), 1000);
 }
 
-function onClickDone(): void {
-  // After the click's handlers (and trigger()) have run.
-  setTimeout(() => {
-    played = false;
-  }, 0);
-}
-
 // ---- API used by WebHaptics ----
 
-/** Pattern for taps on `el` (from `attach`). Returns an undo function. */
-export function setAttachedPattern(el: Element, vibrations: Vibration[]) {
-  attached.set(el, tickTimes(vibrations));
-  return () => attached.delete(el);
+/** Pattern for taps on `el`, known before they happen. `null` clears it. */
+export function setTapPattern(el: Element, vibrations: Vibration[] | null) {
+  if (vibrations) attached.set(el, tickTimes(vibrations));
+  else attached.delete(el);
 }
 
 /**
- * Called by trigger(). Remembers the pattern for the control this tap touched
- * (used from its next tap), and says whether this tap already played it.
+ * Called by trigger(): remembers the pattern for the control this tap
+ * touched, for its next taps. (This tap already played it, if it was known.)
  */
-export function notePatternForTap(vibrations: Vibration[]): boolean {
-  if (refs === 0) return false;
-  if (tapHost) patterns.set(tapHost, tickTimes(vibrations));
-  return played;
+export function notePatternForTap(vibrations: Vibration[]): void {
+  if (refs > 0 && tapHost) patterns.set(tapHost, tickTimes(vibrations));
 }
 
-/**
- * The pattern already played: keep the label (attach/auto-tap) from adding
- * its own tick. A disabled switch ignores the label's activation.
- */
-export function suppressLabelTick(): void {
-  const sw = document.getElementById(HAPTIC_SWITCH_ID) as HTMLInputElement;
-  if (!sw || sw.disabled) return;
-  sw.disabled = true;
-  setTimeout(() => (sw.disabled = false), 0);
+/** True during the untrusted re-send of an arming tap's lost click. */
+export function isResentClick(): boolean {
+  return resending;
 }
 
 export function enablePatterns(): void {
@@ -476,7 +519,7 @@ export function enablePatterns(): void {
   document.addEventListener("touchmove", onTouchMove, opts);
   document.addEventListener("touchend", onTouchEnd, opts);
   document.addEventListener("touchcancel", onTouchCancel, opts);
-  window.addEventListener("click", onClickDone, true);
+  window.addEventListener("mousedown", onMouseDown, opts);
 }
 
 export function disablePatterns(): void {
@@ -486,7 +529,7 @@ export function disablePatterns(): void {
   document.removeEventListener("touchmove", onTouchMove, true);
   document.removeEventListener("touchend", onTouchEnd, true);
   document.removeEventListener("touchcancel", onTouchCancel, true);
-  window.removeEventListener("click", onClickDone, true);
+  window.removeEventListener("mousedown", onMouseDown, true);
   if (pending) clearTimeout(pending.timer);
   pending = null;
   root?.children.forEach((f) => f.el?.remove());
@@ -495,5 +538,4 @@ export function disablePatterns(): void {
   armTarget = null;
   armTapTarget = null;
   tapHost = null;
-  played = false;
 }

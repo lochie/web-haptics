@@ -11,10 +11,12 @@ import { createDragHaptics } from "./drag";
 import {
   disablePatterns,
   enablePatterns,
+  isResentClick,
   notePatternForTap,
-  setAttachedPattern,
-  suppressLabelTick,
+  setTapPattern,
+  tickTimes,
 } from "./fanout";
+import { disableTrackpad, enableTrackpad, playTrackpad } from "./trackpad";
 import type { DragHaptics, DragOptions } from "./drag";
 import { defaultPatterns } from "./patterns";
 import type {
@@ -167,6 +169,7 @@ export class WebHaptics {
   private switchRetained = false;
   private autoTap = false;
   private iosPatterns = false;
+  private trackpad = false;
 
   constructor(options?: WebHapticsOptions) {
     this.instanceId = ++instanceCounter;
@@ -178,6 +181,7 @@ export class WebHaptics {
       this.autoTap = true;
     }
     if (options?.iosPatterns) this.setIosPatterns(true);
+    if (options?.trackpad) this.setTrackpad(true);
   }
 
   /** `for` value for labels that should tick on tap (iOS). See {@link attach}. */
@@ -221,13 +225,17 @@ export class WebHaptics {
       navigator.vibrate(toVibratePattern(vibrations, defaultIntensity));
     }
 
-    // iOS patterns (opt-in): this tap may already have played the pattern,
-    // through switches flipped by the tap's mousemove. Then the label mustn't
-    // add a tick of its own.
-    if (this.iosPatterns && notePatternForTap(vibrations)) {
-      suppressLabelTick();
-      if (!this.debug) return;
+    if (this.iosPatterns) {
+      // Learn this control's pattern for its next taps (iOS patterns).
+      notePatternForTap(vibrations);
+      // An arming tap's re-sent click can't tick, and on older iOS the
+      // script-click fallback below would.
+      if (isResentClick() && !this.debug) return;
     }
+
+    // Mac Safari, Force Touch trackpad (opt-in), once armed.
+    if (this.trackpad && playTrackpad(tickTimes(vibrations)) && !this.debug)
+      return;
 
     // A real tap on a haptic label already played the native tick (iOS):
     // skip the script-click fallback (it would tick again on older iOS), but
@@ -338,11 +346,8 @@ export class WebHaptics {
       if (event.isTrusted) this.trigger(input, options);
     };
     label.addEventListener("click", onClick);
-    const normalized =
-      this.iosPatterns && input !== undefined ? normalizeInput(input) : null;
-    const forget = normalized
-      ? setAttachedPattern(el, normalized.vibrations)
-      : () => {};
+    if (input !== undefined) this.setTapPattern(el, input);
+    const forget = () => input !== undefined && this.setTapPattern(el, null);
 
     const detach = () => {
       if (!this.detachers.delete(detach)) return;
@@ -386,10 +391,8 @@ export class WebHaptics {
       disableAutoTap();
       this.autoTap = false;
     }
-    if (this.iosPatterns) {
-      disablePatterns();
-      this.iosPatterns = false;
-    }
+    this.setIosPatterns(false);
+    this.setTrackpad(false);
     this.stopPattern();
     if (this.hapticLabel) {
       this.hapticLabel.remove();
@@ -422,6 +425,24 @@ export class WebHaptics {
     this.iosPatterns = on;
     if (on) enablePatterns();
     else disablePatterns();
+  }
+
+  /**
+   * Experimental (`iosPatterns`): the pattern taps on `el` will play, so the
+   * first tap after a change already plays it. Pass `null` to forget it.
+   * Needed when a control's pattern changes between taps (e.g. an editor).
+   */
+  setTapPattern(el: Element, input: HapticInput | null): void {
+    const normalized = input === null ? null : normalizeInput(input);
+    setTapPattern(el, normalized ? normalized.vibrations : null);
+  }
+
+  /** Turn experimental Mac trackpad haptics on or off (see `trackpad`). */
+  setTrackpad(on: boolean): void {
+    if (on === this.trackpad) return;
+    this.trackpad = on;
+    if (on) enableTrackpad();
+    else disableTrackpad();
   }
 
   setShowSwitch(show: boolean): void {
