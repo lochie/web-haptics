@@ -28,6 +28,7 @@
     "postcss": "^8",
     "torph": "^0.1.0",
     "typescript": "^5.0.2",
+    "vibegarden": "^0.6.23",
     "vite": "^6.4.1"
   }
 }
